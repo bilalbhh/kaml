@@ -1,0 +1,79 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>اختبار الأنماط على التاريخ</title>
+<style>body{background:#0b1220;color:#e5e9f0;font:14px system-ui,sans-serif;margin:0;padding:12px}
+select,input,button{background:#161f33;color:#e5e9f0;border:1px solid #2a3652;border-radius:8px;padding:8px;margin:3px;font:inherit}
+button{background:#2563eb;border:0;font-weight:700}table{width:100%;border-collapse:collapse;margin:8px 0;font-size:12px}
+th,td{padding:5px 3px;border-bottom:1px solid #222c44;text-align:center}td:first-child,th:first-child{text-align:right}
+.card{background:#111a2e;border-radius:12px;padding:10px;margin:10px 0;overflow-x:auto}.g{color:#34d399}.r{color:#f87171}.gr{color:#7b86a0}small{color:#8a96b0}</style></head><body>
+<h3>📐 اختبار الأنماط على الذهب والفوركس والكريبتو</h3>
+<div><select id="tf"><option value="4h" selected>4H</option><option value="1h">1H</option><option value="1d">1D</option></select>
+<input id="n" type="number" value="15000" style="width:90px"> شمعة
+<input id="cost" type="number" step="0.01" value="0.03" style="width:70px"> تكلفة %
+<button id="go">ابدأ</button></div>
+<div id="st"><small>جاهز</small></div><div id="out"></div>
+<script>
+'use strict';
+const ASSETS=[['PAXGUSDT','ذهب'],['BTCUSDT','BTC'],['ETHUSDT','ETH'],['EURUSDT','EUR*'],['GBPUSDT','GBP*'],['AUDUSDT','AUD*']];
+const NAMES=['قمة/قاع مزدوج','رأس وكتفين (عادي/معكوس)','مثلث صاعد/هابط','علم (Flag)','ابتلاع (Engulfing)','دبوس (Pin Bar)','نجمة الصباح/المساء'];
+const $=id=>document.getElementById(id),say=t=>$('st').innerHTML='<small>'+t+'</small>',tick=()=>new Promise(r=>setTimeout(r,0));
+async function load(sym,iv,N){let ch=[],tot=0,end=Date.now(),good=null;const H=['https://data-api.binance.vision','https://api.binance.com','https://api1.binance.com','https://api.binance.us'];
+ while(tot<N){let j=null;for(const h of(good?[good,...H.filter(x=>x!==good)]:H)){try{const c=new AbortController(),tm=setTimeout(()=>c.abort(),15000);const r=await fetch(`${h}/api/v3/klines?symbol=${sym}&interval=${iv}&limit=1000&endTime=${end}`,{signal:c.signal});clearTimeout(tm);if(r.ok){j=await r.json();good=h;break}}catch(e){}}
+  if(!j||!j.length)break;ch.unshift(j);tot+=j.length;end=j[0][0]-1;say(sym+' تحميل: '+tot)}
+ return[].concat(...ch).slice(-N).map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4]}))}
+function mkAtr(b){const a=new Array(b.length).fill(0);let s=0;for(let i=1;i<b.length;i++){const tr=Math.max(b[i].h-b[i].l,Math.abs(b[i].h-b[i-1].c),Math.abs(b[i].l-b[i-1].c));if(i<=14){s+=tr;a[i]=s/i}else a[i]=(a[i-1]*13+tr)/14}return a}
+function mkCands(b,K){const c=[];for(let p=K;p<b.length-K;p++){let H=true,L=true;for(let k=1;k<=K;k++){if(b[p].h<b[p-k].h||b[p].h<=b[p+k].h)H=false;if(b[p].l>b[p-k].l||b[p].l>=b[p+k].l)L=false}
+ if(H)c.push({t:'H',p,price:b[p].h,conf:p+K});if(L)c.push({t:'L',p,price:b[p].l,conf:p+K})}return c}
+function addPiv(piv,c,a){const l=piv[piv.length-1];if(!l){piv.push(c);return}
+ if(l.t===c.t){if((c.t==='H'&&c.price>l.price)||(c.t==='L'&&c.price<l.price))piv[piv.length-1]=c;return}
+ if(Math.abs(c.price-l.price)>=1.2*a)piv.push(c)}
+const lastN=(p,k)=>p.length>=k?p.slice(-k):null,body=x=>Math.abs(x.c-x.o);
+function dDouble(i,b,A,piv){const q=lastN(piv,3);if(!q)return;const[C,B,D]=q,a=A[i];if(i-D.conf>40||D.p-C.p<8)return;const key=C.p+'-'+D.p;
+ if(D.t==='H'&&B.t==='L'&&C.t==='H'){if(Math.abs(C.price-D.price)>0.5*a||Math.min(C.price,D.price)-B.price<1.5*a)return;
+  if(!(b[i].c<B.price&&b[i-1].c>=B.price))return;const top=Math.max(C.price,D.price);return{d:-1,sl:top+0.1*a,tp:B.price-(top-B.price),key}}
+ if(D.t==='L'&&B.t==='H'&&C.t==='L'){if(Math.abs(C.price-D.price)>0.5*a||B.price-Math.max(C.price,D.price)<1.5*a)return;
+  if(!(b[i].c>B.price&&b[i-1].c<=B.price))return;const bot=Math.min(C.price,D.price);return{d:1,sl:bot-0.1*a,tp:B.price+(B.price-bot),key}}}
+function dHS(i,b,A,piv){const q=lastN(piv,5);if(!q)return;const[E,D,C,B,P]=q,a=A[i];if(i-P.conf>40)return;const key=E.p+'-'+P.p;
+ if(P.t==='H'&&C.price>E.price+0.5*a&&C.price>P.price+0.5*a&&Math.abs(E.price-P.price)<=a&&Math.abs(B.price-D.price)<=a){
+  const m=(B.price-D.price)/(B.p-D.p),ny=x=>D.price+m*(x-D.p);if(!(b[i].c<ny(i)&&b[i-1].c>=ny(i-1)))return;return{d:-1,sl:P.price+0.1*a,tp:ny(i)-(C.price-ny(C.p)),key}}
+ if(P.t==='L'&&C.price<E.price-0.5*a&&C.price<P.price-0.5*a&&Math.abs(E.price-P.price)<=a&&Math.abs(B.price-D.price)<=a){
+  const m=(B.price-D.price)/(B.p-D.p),ny=x=>D.price+m*(x-D.p);if(!(b[i].c>ny(i)&&b[i-1].c<=ny(i-1)))return;return{d:1,sl:P.price-0.1*a,tp:ny(i)+(ny(C.p)-C.price),key}}}
+function dTri(i,b,A,piv){const q=lastN(piv,4);if(!q||q[3].p-q[0].p<12)return;const a=A[i];if(i-q[3].conf>30)return;const key=q[0].p+'-'+q[3].p;
+ const H=q.filter(x=>x.t==='H'),L=q.filter(x=>x.t==='L');if(H.length!==2||L.length!==2)return;
+ if(Math.abs(H[0].price-H[1].price)<=0.4*a&&L[1].price>L[0].price+0.5*a){const r=Math.max(H[0].price,H[1].price);if(b[i].c>r&&b[i-1].c<=r)return{d:1,sl:L[1].price-0.1*a,tp:r+(r-L[0].price),key}}
+ if(Math.abs(L[0].price-L[1].price)<=0.4*a&&H[1].price<H[0].price-0.5*a){const s=Math.min(L[0].price,L[1].price);if(b[i].c<s&&b[i-1].c>=s)return{d:-1,sl:H[1].price+0.1*a,tp:s-(H[0].price-s),key}}}
+function dFlag(i,b,A){const a=A[i];for(let F=5;F<=15;F++){const s=i-F;if(s-11<0)break;const pole=b[s-1].c-b[s-11].c;let hi=-1e18,lo=1e18;for(let k=s;k<i;k++){hi=Math.max(hi,b[k].h);lo=Math.min(lo,b[k].l)}
+ if(pole>=4*a&&hi-lo<=0.5*pole&&b[i].c>hi&&b[i-1].c<=hi)return{d:1,sl:lo-0.1*a,tp:b[i].c+pole};
+ if(-pole>=4*a&&hi-lo<=-0.5*pole&&b[i].c<lo&&b[i-1].c>=lo)return{d:-1,sl:hi+0.1*a,tp:b[i].c+pole}}}
+const c15=(c,d,sl)=>({d,sl,tp:c.c+d*1.5*Math.abs(c.c-sl)});
+function dEng(i,b,A){const p=b[i-1],c=b[i],a=A[i];if(body(c)<0.8*a)return;
+ if(p.c<p.o&&c.c>c.o&&c.o<=p.c&&c.c>=p.o)return c15(c,1,Math.min(p.l,c.l)-0.05*a);
+ if(p.c>p.o&&c.c<c.o&&c.o>=p.c&&c.c<=p.o)return c15(c,-1,Math.max(p.h,c.h)+0.05*a)}
+function dPin(i,b,A){const c=b[i],a=A[i],rg=c.h-c.l;if(rg<0.8*a)return;const lw=Math.min(c.o,c.c)-c.l,uw=c.h-Math.max(c.o,c.c),bd=body(c);
+ if(lw>=2*bd&&lw>=0.6*rg&&uw<=0.15*rg)return c15(c,1,c.l-0.05*a);if(uw>=2*bd&&uw>=0.6*rg&&lw<=0.15*rg)return c15(c,-1,c.h+0.05*a)}
+function dStar(i,b,A){const x=b[i-2],y=b[i-1],c=b[i],a=A[i];if(body(x)<0.8*a||body(y)>0.3*a)return;const mid=(x.o+x.c)/2;
+ if(x.c<x.o&&c.c>c.o&&c.c>mid)return c15(c,1,Math.min(x.l,y.l,c.l)-0.05*a);if(x.c>x.o&&c.c<c.o&&c.c<mid)return c15(c,-1,Math.max(x.h,y.h,c.h)+0.05*a)}
+const DET=[dDouble,dHS,dTri,dFlag,dEng,dPin,dStar];
+function trade(i,s,b,A){const n=b.length,e=b[i].c,d=s.d,risk=Math.abs(e-s.sl),a=A[i];if(risk<0.3*a||risk>4*a)return null;if(d>0?!(s.sl<e):!(s.sl>e))return null;
+ let rr=d>0?(s.tp-e)/risk:(e-s.tp)/risk;if(!(rr>=0.5))return null;rr=Math.min(rr,3);const tp=e+d*rr*risk,end=Math.min(n-1,i+100);let R=null,j=i+1;
+ for(;j<=end;j++){const x=b[j];if(d>0?x.l<=s.sl:x.h>=s.sl){R=-1;break}if(d>0?x.h>=tp:x.l<=tp){R=rr;break}}
+ if(R===null){if(end-i<100)return null;j=end;R=(b[j].c-e)*d/risk}return{i,end:j,R,risk,e,d}}
+function run(b,cost){const n=b.length,A=mkAtr(b),cands=mkCands(b,5),piv=[],seen={},busy=DET.map(()=>-1),out=DET.map(()=>[]),split=Math.floor(n*0.6);let cp=0;
+ for(let i=1;i<n-1;i++){while(cp<cands.length&&cands[cp].conf<=i){addPiv(piv,cands[cp],A[cands[cp].p]);cp++}if(i<250)continue;
+  for(let k=0;k<DET.length;k++){if(i<=busy[k])continue;const s=DET[k](i,b,A,piv);if(!s)continue;if(s.key){if(seen[k+s.key])continue;seen[k+s.key]=1}
+   const t=trade(i,s,b,A);if(!t)continue;busy[k]=t.end;t.Rn=t.R-cost*t.e/100/t.risk;t.te=i>=split;out[k].push(t)}}return out}
+function st(ts){const n=ts.length;if(!n)return{n:0};let w=0,sw=0,sl=0,S=0;for(const x of ts){S+=x.Rn;if(x.Rn>0){w++;sw+=x.Rn}else sl-=x.Rn}return{n,win:w/n,avg:S/n,pf:sl?sw/sl:99}}
+const f2=x=>(x>0?'+':'')+x.toFixed(2);
+function cell(ts){const s=st(ts);if(!s.n)return'<td class="gr">—</td>';return`<td class="${s.n<30?'gr':s.avg>0?'g':'r'}">${f2(s.avg)}<small> ·${s.n}</small></td>`}
+$('go').onclick=async()=>{$('go').disabled=true;$('out').innerHTML='';try{
+ const tf=$('tf').value,N=+$('n').value,cost=+$('cost').value,res={},names=[];
+ for(const[sym,nm]of ASSETS){const b=await load(sym,tf,N);if(b.length<600){names.push(nm+' (فشل)');continue}say('تحليل '+nm+'…');await tick();res[nm]=run(b,cost);names.push(nm)}
+ const ok=Object.keys(res),pool=k=>[].concat(...ok.map(a=>res[a][k]));
+ const mat=(title,f)=>{let h=`<div class="card"><b>${title}</b><table><tr><th>النمط</th>${ok.map(a=>'<th>'+a+'</th>').join('')}<th>الكل</th></tr>`;
+  NAMES.forEach((nm,k)=>{h+=`<tr><td>${nm}</td>${ok.map(a=>cell(res[a][k].filter(f))).join('')}${cell(pool(k).filter(f))}</tr>`});return h+'</table><small>القيمة = متوسط R بعد التكلفة · عدد الصفقات. رمادي = أقل من 30 صفقة.</small></div>'};
+ let h=mat('متوسط R · كل الفترة',()=>true)+mat('متوسط R · آخر 40% من التاريخ (اختبار)',x=>x.te);
+ h+='<div class="card"><b>ملخص كل الأصول</b><table><tr><th>النمط</th><th>صفقات</th><th>نجاح</th><th>متوسط R</th><th>PF</th><th>اختبار R</th></tr>';
+ const good=[];NAMES.forEach((nm,k)=>{const a=st(pool(k)),t=st(pool(k).filter(x=>x.te));if(!a.n){h+=`<tr><td>${nm}</td><td colspan=5>—</td></tr>`;return}
+  if(a.n>=100&&a.avg>0&&t.n>=30&&t.avg>0)good.push(nm);h+=`<tr><td>${nm}</td><td>${a.n}</td><td>${(a.win*100).toFixed(0)}%</td><td class="${a.avg>0?'g':'r'}">${f2(a.avg)}</td><td>${a.pf.toFixed(2)}</td><td class="${t.n&&t.avg>0?'g':'r'}">${t.n?f2(t.avg):'—'}</td></tr>`});
+ h+=`</table><b>${good.length?'✅ رابحة في الفترتين (≥100 صفقة): '+good.join('، '):'❌ ما كاين نمط رابح في الفترتين بعينة كافية'}</b><br><small>* EUR/GBP/AUD = أزواج USDT في Binance كبديل للفوركس (تتداول 24/7، وليست فوركس حقيقي). أهداف الأنماط = المسافة المقاسة بحد أقصى 3R، ووقف الخسارة عند حافة النمط، ودخول عند إغلاق شمعة الكسر.</small></div>`;
+ $('out').innerHTML=h;say('انتهى ✅ '+names.join(' · '))}catch(e){say('خطأ: '+e.message)}$('go').disabled=false};
+</script></body></html>
